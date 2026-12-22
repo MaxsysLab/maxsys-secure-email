@@ -26,8 +26,9 @@ these does, and where its limits are, is explained in [`readme.txt`](readme.txt)
 
 ## Start in a few minutes
 
-1. Download the ZIP from the Code button on GitHub, upload that ZIP in WordPress under
-   Plugins, Add New, Upload Plugin, and activate it. Or copy this folder to
+1. Download `maxsys-secure-email-<version>.zip` from
+   [the latest release](https://github.com/MaxsysLab/maxsys-secure-email/releases/latest), upload it in
+   WordPress under Plugins, Add New, Upload Plugin, and activate it. Or copy this folder to
    `wp-content/plugins/maxsys-secure-email`. If you installed it by copying the folder,
    update by replacing that folder, so you do not end up with two copies.
 2. Open Settings, then Secure Email. On the SMTP Settings tab, tick Enable SMTP, enter
