@@ -99,6 +99,11 @@ class MAXSYS_Secure_Email {
 		if ( ! array_key_exists( 'smtp_verify_certificate', $stored ) ) {
 			$stored['smtp_verify_certificate'] = false;
 		}
+		// New installs have reCAPTCHA off. Settings saved or written without saying either way
+		// keep the earlier default, on, so a site that relied on it still asks for a token.
+		if ( ! array_key_exists( 'recaptcha_enabled', $stored ) ) {
+			$stored['recaptcha_enabled'] = true;
+		}
 
 		return array_merge( $defaults, $stored );
 	}
@@ -136,7 +141,7 @@ class MAXSYS_Secure_Email {
 			'message_min_length'         => 10,
 			'message_max_length'         => 5000,
 			'subject_max_length'         => 200,
-			'spam_keywords'              => "viagra\ncasino\npoker\nloan\ndebt\nclick here\nbuy now\nact now",
+			'spam_keywords'              => "viagra\ncasino\ncasinos\npoker\nloan\nloans\ndebt\ndebts\nclick here\nbuy now\nact now",
 			'block_urls'                 => true,
 			'enable_logging'             => true,
 			'log_successful_submissions' => true,
@@ -386,8 +391,8 @@ class MAXSYS_Secure_Email {
 	public function get_public_config() {
 		return rest_ensure_response(
 			array(
-				// A form can use reCAPTCHA only with a site key, so without one this says off.
-				'recaptcha_enabled'    => ! empty( $this->options['recaptcha_enabled'] ) && '' !== (string) $this->options['recaptcha_site_key'],
+				// Off until a key is saved. With a secret saved, submissions need a token.
+				'recaptcha_enabled'    => ! empty( $this->options['recaptcha_enabled'] ) && '' !== $this->options['recaptcha_site_key'] . $this->options['recaptcha_secret_key'],
 				'recaptcha_site_key'   => $this->options['recaptcha_site_key'],
 				'honeypot_enabled'     => $this->options['honeypot_enabled'],
 				'timestamp_validation' => $this->options['timestamp_validation'],
@@ -571,10 +576,10 @@ class MAXSYS_Secure_Email {
 	}
 
 	private function is_spam( $data ) {
-		$spam_keywords = array_filter( array_map( 'trim', explode( "\n", (string) $this->options['spam_keywords'] ) ) );
-		$content       = $data['message'] . ' ' . $data['name'] . ' ' . ( $data['subject'] ?? '' );
-		foreach ( $spam_keywords as $keyword ) {
-			if ( $this->contains_keyword( $content, $keyword ) ) {
+		$content = $this->visible_text( $data['message'] . ' ' . $data['name'] . ' ' . ( $data['subject'] ?? '' ) );
+		foreach ( explode( "\n", (string) $this->options['spam_keywords'] ) as $keyword ) {
+			$keyword = trim( $this->visible_text( $keyword ) );
+			if ( '' !== $keyword && $this->contains_keyword( $content, $keyword ) ) {
 				return true;
 			}
 		}
@@ -585,19 +590,34 @@ class MAXSYS_Secure_Email {
 	}
 
 	/**
-	 * Whether a listed word or phrase appears on its own, not inside a longer word, so that
-	 * "act now" does not catch "contact now". Chinese, Japanese and Thai are written without
-	 * spaces between words, so those match anywhere.
+	 * The text without characters that take no room on screen, which could otherwise hide a
+	 * listed word.
+	 */
+	private function visible_text( $text ) {
+		$visible = preg_replace( '/[\p{Cf}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{3164}\x{FE00}-\x{FE0F}\x{FFA0}\x{E0100}-\x{E01EF}]+/u', '', $text );
+		return null === $visible ? $text : $visible;
+	}
+
+	/**
+	 * Whether the text has a listed word or phrase.
+	 *
+	 * A word of five letters or more counts wherever it appears. A shorter word counts where a
+	 * word starts or ends with it, so "loan" catches "loans" but not "Sloane". A phrase counts
+	 * where a word starts with it, so "act now" does not catch "contact now". Digits,
+	 * punctuation and the scripts written without spaces between words all mark where a word
+	 * starts and ends.
 	 */
 	private function contains_keyword( $content, $keyword ) {
-		$pattern = preg_quote( $keyword, '/' );
-		if ( ! preg_match( '/[\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}]/u', $keyword ) ) {
-			if ( preg_match( '/^[\p{L}\p{M}\p{N}]/u', $keyword ) ) {
-				$pattern = '(?<![\p{L}\p{M}\p{N}])' . $pattern;
-			}
-			if ( preg_match( '/[\p{L}\p{M}\p{N}]$/u', $keyword ) ) {
-				$pattern .= '(?![\p{L}\p{M}\p{N}])';
-			}
+		// A letter of a script that puts spaces between words. Anything else is a boundary.
+		$letter = '(?:(?![\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Hangul}\p{Lao}\p{Khmer}\p{Myanmar}\x{30FC}\x{FF70}])[\p{L}\p{M}])';
+		$quoted = preg_quote( $keyword, '/' );
+		// Empty when the entry itself begins with a boundary, such as ".ru".
+		$start   = preg_match( '/^' . $letter . '/u', $keyword ) ? '(?<!' . $letter . ')' : '';
+		$pattern = $quoted;
+		if ( preg_match( '/\s/u', $keyword ) ) {
+			$pattern = $start . $quoted;
+		} elseif ( mb_strlen( $keyword ) <= 4 && '' !== $start && preg_match( '/' . $letter . '$/u', $keyword ) ) {
+			$pattern = $start . $quoted . '|' . $quoted . '(?!' . $letter . ')';
 		}
 		return 1 === preg_match( '/' . $pattern . '/iu', $content );
 	}
@@ -989,7 +1009,7 @@ class MAXSYS_Secure_Email {
 						<h3><?php esc_html_e( 'Spam Protection', 'maxsys-secure-email' ); ?></h3>
 						<table class="form-table">
 							<?php
-							$this->textarea_row( __( 'Spam Keywords', 'maxsys-secure-email' ), 'spam_keywords', 5, __( 'One word or phrase per line. Whole words only, in any case.', 'maxsys-secure-email' ) );
+							$this->textarea_row( __( 'Spam Keywords', 'maxsys-secure-email' ), 'spam_keywords', 5, __( 'One word or phrase per line, in any case. A word of up to four letters must start or end a word, and a phrase must start one. Longer words match anywhere.', 'maxsys-secure-email' ) );
 							$this->checkbox_row( __( 'Block URLs', 'maxsys-secure-email' ), 'block_urls', __( 'Block messages containing URLs', 'maxsys-secure-email' ) );
 							?>
 						</table>

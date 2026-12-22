@@ -7,7 +7,8 @@
   3. If the page lives on another website, add that website on the plugin's
      Security tab, under Allowed Origins.
 
-  If you switch reCAPTCHA on, your form also has to send recaptcha_token (see readme.txt).
+  If you switch reCAPTCHA on, your form also has to send recaptcha_token, made with the
+  action "contact" (see readme.txt).
 -->
 <html lang="en">
 <head>
@@ -24,7 +25,7 @@
 <body>
 	<h1>Contact us</h1>
 
-	<form id="contact">
+	<form id="contact" method="post">
 		<label>Name <input name="name" autocomplete="name" required></label>
 		<label>Email <input name="email" type="email" autocomplete="email" required></label>
 		<label>Subject <input name="subject"></label>

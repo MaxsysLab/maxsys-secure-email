@@ -136,6 +136,56 @@ tj options '{"merge":{"smtp_enabled":true}}'
 check "  with SMTP on it does not say so" "$(testmail)" "False"
 tj options '{"delete":true}'; reset
 
+# --- listed words that must still be refused (the default list, then a short word of the site's own)
+tj options '{"delete":true}'
+spam(){ reset; check "refused: $1" "$(submit "$(body 'Test Person' "$2")")" "400 validation_error"; }
+spam "a plural, casinos" "We review casinos every week."
+spam "a plural, loans" "Cheap loans for everyone today."
+spam "a plural at the end of a compound, paydayloans" "Fast paydayloans approved today."
+spam "digits against a word" "Order viagra100mg without waiting."
+spam "a compound, Onlinecasino" "Join the Onlinecasino tonight."
+spam "a long word buried in a compound" "Visit bestcasinoonline today."
+spam "a variation selector after a word" 'Play at the casino\uFE0F tonight.'
+spam "a zero-width space inside a word" 'Play at the cas\u200Bino tonight.'
+spam "a soft hyphen inside a short word" 'We offer a lo\u00ADan to all.'
+spam "a long word touching Chinese" "欢迎来到casino欢迎来到"
+spam "a short word touching Japanese" "これはloanですこれは"
+spam "a short word touching Thai" "สวัสดีdebtสวัสดีครับ"
+spam "a short word touching Korean" "안녕하세요loan안녕하세요"
+spam "a short word touching Lao" "ສະບາຍດີdebtສະບາຍດີ"
+spam "a short word touching Khmer" "សួស្តីloanសួស្តី"
+spam "a short word touching Burmese" "မင်္ဂလာပါdebtမင်္ဂလာပါ"
+tj options '{"merge":{"spam_keywords":"porn"}}'
+spam "a short word that starts a longer one" "All kinds of pornography here."
+tj options '{"delete":true}'
+check "the starter list has the plurals" "$(state | jq_ 'all(w in d["options"]["spam_keywords"].split("\n") for w in ("casinos","loans","debts"))')" "True"
+
+# --- a phone form with scripts blocked must not put the message in the address
+R="$(cd "$(dirname "$0")/.." && pwd)"
+says(){ check "$1" "$(grep -qF -- "$3" "$R/$2" && echo yes || echo no)" "yes"; }
+says "the example form posts" examples/contact-form.html '<form id="contact" method="post">'
+
+# --- reCAPTCHA with a secret and no site key, and settings written without the switch
+tj options '{"merge":{"recaptcha_enabled":true,"recaptcha_secret_key":"test-secret-key"}}'
+check "with a secret saved, forms are told it is on" "$(curl -s -m 60 "$API/config" | jq_ 'd["recaptcha_enabled"]')" "True"
+reset; r=$(submit "$(body)"); check "  and submit agrees" "$r" "400 recaptcha_failed"
+tj options '{"replace":{"recaptcha_secret_key":"test-secret-key"}}'
+check "settings written without the switch keep it on" "$(state | jq_ 'd["options"]["recaptcha_enabled"]')" "True"
+reset; r=$(submit "$(body)"); check "  and a submission without a token is refused" "$r" "400 recaptcha_failed"
+tj options '{"delete":true}'
+
+# --- what readme.txt says, and the behaviour behind it
+reset; r=$(submit "$(body 'Test Person' 'Our shop is at example.com/offer today.')"); check "a bare domain is not caught" "$r" "200 success"
+reset; r=$(submit "$(body 'Test Person' 'Our shop is at www.example.com today.')"); check "a www. address is caught" "$r" "400 validation_error"
+says "readme.txt says which addresses are caught" readme.txt "address written with http://, https:// or www."
+reset; for i in 1 2 3 4 5; do submit "$(body)" -H 'Origin: https://not-listed.example' >/dev/null; done
+r=$(submit "$(body)"); check "posts from an unlisted website are not counted" "$r" "200 success"
+says "readme.txt says so" readme.txt "turned away without being counted"
+says "readme.txt names the reCAPTCHA action" readme.txt 'with the action `contact`'
+says "readme.txt: a folder install is updated in place" readme.txt "Replace that folder rather than uploading the ZIP"
+says "README says the same" README.md "update by replacing that folder"
+reset
+
 check "both tables exist" "$(state | jq_ 'd["tables"]["submissions"] and d["tables"]["rate_limits"]')" "True"
 
 echo; echo "passed: $pass   failed: $fail"
