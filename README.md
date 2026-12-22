@@ -26,11 +26,12 @@ these does, and where its limits are, is explained in [`readme.txt`](readme.txt)
 
 ## Start in a few minutes
 
-1. Copy this folder to `wp-content/plugins/maxsys-secure-email` and activate the
-   plugin.
-2. Open Settings, then Secure Email. On the SMTP Settings tab, enter your mail server
-   and use "Send Test Email". Messages go to the site administrator's address unless
-   you set another on the Email Templates tab.
+1. Download the ZIP from the Code button on GitHub, add it under Plugins, Add New,
+   Upload Plugin, and activate it. Or copy this folder to
+   `wp-content/plugins/maxsys-secure-email`.
+2. Open Settings, then Secure Email. On the SMTP Settings tab, tick Enable SMTP, enter
+   your mail server, press Save Changes, then use "Send Test Email". Messages go to the
+   site administrator's address unless you set another on the Email Templates tab.
 3. On the Security tab, list the websites your form lives on, one per line.
 4. Send a message from a terminal to see the whole path work:
 
@@ -42,17 +43,24 @@ these does, and where its limits are, is explained in [`readme.txt`](readme.txt)
 
    A reply with `"status":"success"` means the message was checked, stored and mailed.
    It is now listed under Tools, then Form Submissions.
-5. Point your form at the same address. The fields it sends are described in
+
+   Out of the box, after three tries less than five minutes apart, the next is blocked
+   for an hour. While testing, Clear All Rate Limits on the Security tab lifts it.
+5. Point your form at the same address. [`examples/contact-form.html`](examples/contact-form.html)
+   is a page to start from, and the fields it sends are described in
    [`readme.txt`](readme.txt).
 
 ## Where it stands
 
-Version 3.6.0. It needs WordPress 6.2 or newer and PHP 7.4 or newer, and we tested it
-on WordPress 7.1 with PHP 8.3, with forty-one automated checks of how a message is
-handled. Two things we could not try on our test bench are a live mail server and
-reCAPTCHA with real keys, so after setting up, send yourself a test message, as you
-would with any mail tool. If your site is moving up from 3.5.5, the settings page will
-point you to two safety settings to review.
+Version 3.6.1. It needs WordPress 6.2 or newer and PHP 7.4 or newer, and we tested it
+on WordPress 7.2 with PHP 8.3 and 7.4, with sixty automated checks of how it behaves.
+Two things we could not try on our test bench are a live mail server and reCAPTCHA
+with real keys, so after setting up, send yourself a test message, as you would with
+any mail tool.
+
+## Questions and bugs
+
+Stuck, or found a bug? [Open an issue](https://github.com/MaxsysLab/maxsys-secure-email/issues).
 
 ## Development
 

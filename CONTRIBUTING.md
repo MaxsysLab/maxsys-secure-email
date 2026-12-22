@@ -9,6 +9,8 @@ Thank you for helping. This is a small plugin and small pull requests are welcom
   clean everything that is saved, and check a nonce and a capability before any change.
 - **Test in a real WordPress.** Mount the folder as
   `wp-content/plugins/maxsys-secure-email`, activate it, and post to its endpoint as a form would: a valid submission, one from a website that is not allowed, and one past the rate limit. Check the settings and submissions screens too.
+- **Add a test** when you change how a message is checked: a case in `tests/run.sh`.
+  [tests/README.md](tests/README.md) shows how to run them.
 - **Update `readme.txt`** when behaviour changes: the changelog, and the version in
   both `readme.txt` and the plugin header.
 

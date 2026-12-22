@@ -1,9 +1,9 @@
 === MAXSYS Secure Email System ===
 Tags: contact form, rest api, smtp, recaptcha, spam protection
 Requires at least: 6.2
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.6.0
+Stable tag: 3.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,10 +18,10 @@ It has no form of its own. You write the form; this is what it talks to.
 What it does with each submission:
 
 * refuses it if the sending website is not on your list of allowed websites;
-* limits how many submissions one address may send in a period of time;
+* limits how many submissions one address may send: out of the box, after three tries less than five minutes apart, the next is blocked for an hour;
 * checks a hidden honeypot field, and how old the form is;
 * checks the name, email, phone, subject and message against rules you set;
-* refuses messages containing words you list, or any web address if you choose;
+* refuses messages containing a listed word or phrase (a short starter list you can edit), and any web address unless you allow them;
 * optionally scores it with Google reCAPTCHA v3;
 * stores it, mails it to you through your own SMTP server if you set one, and can send an automatic reply.
 
@@ -39,6 +39,8 @@ Send a `POST` request with a JSON body to `/wp-json/maxsys-contact/v1/submit`:
 A successful reply has status `success`. A refusal carries a `code`: `validation_error`, `spam_detected`, `invalid_timestamp`, `rate_limited`, `recaptcha_failed`, `origin_not_allowed` or `mail_failed`.
 
 `GET /wp-json/maxsys-contact/v1/config` returns what your form needs to set itself up: the reCAPTCHA site key and the length rules.
+
+An example form page to start from: https://github.com/MaxsysLab/maxsys-secure-email/blob/main/examples/contact-form.html
 
 = What "allowed websites" does and does not do =
 
@@ -75,11 +77,11 @@ If your site has visitors who are protected by a privacy law, say in your privac
 
 == Installation ==
 
-1. Upload the plugin folder to `/wp-content/plugins/`, or install it from the Plugins screen, and activate it.
+1. Upload the plugin folder to `/wp-content/plugins/`, or add its ZIP under Plugins, Add New, Upload Plugin, and activate it.
 2. Go to Settings, then Secure Email.
 3. On the Security tab, list the websites allowed to use the form, one per line, and choose where the visitor's address is read from.
 4. On the Email Templates tab, set the address that receives submissions.
-5. Optionally set up SMTP and reCAPTCHA on their tabs. Use "Send Test Email" to check SMTP.
+5. To send through your own mail server, tick Enable SMTP on the SMTP Settings tab, enter the server, press Save Changes, then use "Send Test Email". reCAPTCHA is optional, on its own tab.
 6. Point your form at `/wp-json/maxsys-contact/v1/submit`.
 
 Submissions are listed under Tools, then Form Submissions.
@@ -88,7 +90,11 @@ Submissions are listed under Tools, then Form Submissions.
 
 = Does it include a form? =
 
-No. It is the part a form sends to.
+No. It is the part a form sends to. There is an example page to start from: https://github.com/MaxsysLab/maxsys-secure-email/blob/main/examples/contact-form.html
+
+= I get rate_limited while testing =
+
+Every try counts, refused ones too. Press Clear All Rate Limits on the Security tab, or change the numbers there.
 
 = My mail server uses a self-signed certificate. =
 
@@ -96,9 +102,25 @@ On the SMTP tab, switch off "Check the mail server's certificate". Do this only 
 
 = Can names be written in any script? =
 
-Yes. Letters of any script are accepted, with spaces, hyphens, apostrophes and full stops.
+Yes. Letters of any script are accepted, with spaces, hyphens, apostrophes (straight or curly) and full stops.
+
+== Help and contributing ==
+
+Found a bug, have a question, or want to help? The code, the issues and the contributing guide are at https://github.com/MaxsysLab/maxsys-secure-email
+
+If you find a security problem, please tell us privately first: security@maxsys.org
 
 == Changelog ==
+
+= 3.6.1 =
+* Form Submissions now shows each message and phone number.
+* Listed words match as whole words, so "act now" no longer refuses "contact now".
+* Names with a curly apostrophe are accepted.
+* A visitor's clock up to five minutes fast is accepted.
+* reCAPTCHA is off on a new install. A site that saved its settings keeps them.
+* The config endpoint reports reCAPTCHA on only when there is a site key.
+* A test mail sent with SMTP switched off now says so.
+* Added an example form page, and links to the project for help and contributing.
 
 = 3.6.0 =
 First public release. If you are updating from 3.5.5, read the two notes marked "On update".
