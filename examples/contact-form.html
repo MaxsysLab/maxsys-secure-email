@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  A starting page for MAXSYS Secure Email. Copy it and make it your own.
+
+  1. Set SITE, near the bottom, to the address of your WordPress site.
+  2. Put this page on a web server. Opened straight from a folder, it is refused.
+  3. If the page lives on another website, add that website on the plugin's
+     Security tab, under Allowed Origins.
+
+  If you switch reCAPTCHA on, your form also has to send recaptcha_token (see readme.txt).
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Contact us</title>
+	<style>
+		body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; }
+		label { display: block; margin-bottom: 1rem; }
+		input, textarea { display: block; width: 100%; box-sizing: border-box; padding: .5rem; font: inherit; }
+		button { padding: .5rem 1.5rem; font: inherit; }
+	</style>
+</head>
+<body>
+	<h1>Contact us</h1>
+
+	<form id="contact">
+		<label>Name <input name="name" autocomplete="name" required></label>
+		<label>Email <input name="email" type="email" autocomplete="email" required></label>
+		<label>Subject <input name="subject"></label>
+		<label>Message <textarea name="message" rows="6" required></textarea></label>
+		<!-- The honeypot: people never see it, and it must stay empty. -->
+		<input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="display: none">
+		<button>Send</button>
+		<p id="result" role="status"></p>
+	</form>
+
+	<script>
+		const SITE = 'https://your-site.example'; // no slash at the end
+
+		const form = document.getElementById('contact');
+		const result = document.getElementById('result');
+		let loadedAt = Date.now();
+
+		form.addEventListener('submit', async (event) => {
+			event.preventDefault();
+			result.textContent = 'Sending...';
+
+			const data = Object.fromEntries(new FormData(form));
+			data.timestamp = loadedAt;
+
+			try {
+				const reply = await fetch(SITE + '/wp-json/maxsys-contact/v1/submit', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(data),
+				});
+				const answer = await reply.json();
+				result.textContent = answer.message;
+				if (reply.ok) {
+					form.reset();
+					loadedAt = Date.now();
+				}
+			} catch (error) {
+				result.textContent = 'Your message could not be sent. Please try again later.';
+				console.error(error);
+			}
+		});
+	</script>
+</body>
+</html>
