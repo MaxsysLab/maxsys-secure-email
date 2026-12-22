@@ -26,9 +26,10 @@ these does, and where its limits are, is explained in [`readme.txt`](readme.txt)
 
 ## Start in a few minutes
 
-1. Download the ZIP from the Code button on GitHub, add it under Plugins, Add New,
-   Upload Plugin, and activate it. Or copy this folder to
-   `wp-content/plugins/maxsys-secure-email`.
+1. Download the ZIP from the Code button on GitHub, upload that ZIP in WordPress under
+   Plugins, Add New, Upload Plugin, and activate it. Or copy this folder to
+   `wp-content/plugins/maxsys-secure-email`. If you installed it by copying the folder,
+   update by replacing that folder, so you do not end up with two copies.
 2. Open Settings, then Secure Email. On the SMTP Settings tab, tick Enable SMTP, enter
    your mail server, press Save Changes, then use "Send Test Email". Messages go to the
    site administrator's address unless you set another on the Email Templates tab.
@@ -53,7 +54,7 @@ these does, and where its limits are, is explained in [`readme.txt`](readme.txt)
 ## Where it stands
 
 Version 3.6.1. It needs WordPress 6.2 or newer and PHP 7.4 or newer, and we tested it
-on WordPress 7.2 with PHP 8.3 and 7.4, with sixty automated checks of how it behaves.
+on WordPress 7.2 with PHP 8.3 and 7.4, using the automated checks in [`tests`](tests/README.md).
 Two things we could not try on our test bench are a live mail server and reCAPTCHA
 with real keys, so after setting up, send yourself a test message, as you would with
 any mail tool.

@@ -21,7 +21,7 @@ What it does with each submission:
 * limits how many submissions one address may send: out of the box, after three tries less than five minutes apart, the next is blocked for an hour;
 * checks a hidden honeypot field, and how old the form is;
 * checks the name, email, phone, subject and message against rules you set;
-* refuses messages containing a listed word or phrase (a short starter list you can edit), and any web address unless you allow them;
+* refuses messages containing a listed word or phrase (a short starter list you can edit), and any address written with http://, https:// or www. unless you allow them;
 * optionally scores it with Google reCAPTCHA v3;
 * stores it, mails it to you through your own SMTP server if you set one, and can send an automatic reply.
 
@@ -34,7 +34,7 @@ Send a `POST` request with a JSON body to `/wp-json/maxsys-contact/v1/submit`:
 * `name`, `email` and `message` are required.
 * `website` is the honeypot. Your form must leave it empty; a filled one is treated as spam.
 * `timestamp` is when the form was loaded, in milliseconds.
-* `recaptcha_token` is needed only when reCAPTCHA is on.
+* `recaptcha_token` is needed only when reCAPTCHA is on. Ask reCAPTCHA for it with the action `contact`; a token made for another action is refused.
 
 A successful reply has status `success`. A refusal carries a `code`: `validation_error`, `spam_detected`, `invalid_timestamp`, `rate_limited`, `recaptcha_failed`, `origin_not_allowed` or `mail_failed`.
 
@@ -77,7 +77,7 @@ If your site has visitors who are protected by a privacy law, say in your privac
 
 == Installation ==
 
-1. Upload the plugin folder to `/wp-content/plugins/`, or add its ZIP under Plugins, Add New, Upload Plugin, and activate it.
+1. Upload the plugin's ZIP in WordPress under Plugins, Add New, Upload Plugin, or copy the plugin folder to `/wp-content/plugins/`, and activate it. Updating a folder you copied there yourself? Replace that folder rather than uploading the ZIP, so you do not end up with two copies.
 2. Go to Settings, then Secure Email.
 3. On the Security tab, list the websites allowed to use the form, one per line, and choose where the visitor's address is read from.
 4. On the Email Templates tab, set the address that receives submissions.
@@ -94,7 +94,7 @@ No. It is the part a form sends to. There is an example page to start from: http
 
 = I get rate_limited while testing =
 
-Every try counts, refused ones too. Press Clear All Rate Limits on the Security tab, or change the numbers there.
+Every try from an allowed website counts, refused ones too. A post from a website that is not on your list is turned away without being counted. Press Clear All Rate Limits on the Security tab, or change the numbers there.
 
 = My mail server uses a self-signed certificate. =
 
@@ -114,11 +114,13 @@ If you find a security problem, please tell us privately first: security@maxsys.
 
 = 3.6.1 =
 * Form Submissions now shows each message and phone number.
-* Listed words match as whole words, so "act now" no longer refuses "contact now".
+* Your word list turns away fewer good messages: a word of four letters or fewer now has to start or end a word ("loan" catches "loans", not "Sloane"), and a phrase has to start one ("act now" no longer catches "contact now"). Longer words match anywhere, as before.
+* On update, check your own list: if you relied on a short word or a phrase being found inside a longer word, add the plural or that longer word. The starter list of a new install now has casinos, loans and debts; a list you saved is left as it is.
+* Invisible characters no longer hide a listed word or a web address.
 * Names with a curly apostrophe are accepted.
 * A visitor's clock up to five minutes fast is accepted.
 * reCAPTCHA is off on a new install. A site that saved its settings keeps them.
-* The config endpoint reports reCAPTCHA on only when there is a site key.
+* The config endpoint reports reCAPTCHA on only when a key is saved.
 * A test mail sent with SMTP switched off now says so.
 * Added an example form page, and links to the project for help and contributing.
 
