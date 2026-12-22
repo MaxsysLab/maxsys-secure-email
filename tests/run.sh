@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests for MAXSYS Secure Email, run over HTTP against a throwaway WordPress on the bench.
-# Usage: se-tests.sh <base-url> <mail-log-file>
+# Usage: bash tests/run.sh <base-url> <mail-log-file>
 # Prints PASS or FAIL for each case and ends with the counts; exit 1 if any failed.
 U="$1"; MAIL="$2"; API="$U/wp-json/maxsys-contact/v1"; T="$U/wp-json/test/v1"
 pass=0; fail=0; failed=()
@@ -90,6 +90,51 @@ tj options '{"delete":true}'
 reset; tj set '{"test_mail_fail":1}'; r=$(submit "$(body)"); check "when the mail cannot be sent the caller is told" "$r" "500 mail_failed"
 check "  and the submission is stored as failed" "$(state | jq_ 'd["submissions"][0]["status"]')" "failed"
 reset
+
+# --- listed words are matched as whole words (the starter list has "act now", "loan", "debt")
+tj options '{"delete":true}'
+reset; r=$(submit "$(body 'Test Person' 'Please contact now about a quote.')"); check "\"act now\" does not catch \"contact now\"" "$r" "200 success"
+reset; r=$(submit "$(body 'Sloane Parker')"); check "\"loan\" does not catch the name Sloane" "$r" "200 success"
+reset; r=$(submit "$(body 'Test Person' 'We are indebted to your team.')"); check "\"debt\" does not catch \"indebted\"" "$r" "200 success"
+reset; r=$(submit "$(body 'Test Person' 'Buy now! Today only, friends.')"); check "a listed phrase is still refused" "$r" "400 validation_error"
+reset; r=$(submit "$(body 'Test Person' 'Best odds at the CASINO, friends.')"); check "a listed word is refused in capitals and before a comma" "$r" "400 validation_error"
+tj options '{"merge":{"spam_keywords":"赌场\n.ru"}}'
+reset; r=$(submit "$(body 'Test Person' '欢迎来到我们的赌场试试手气')"); check "a word in a script without spaces is still found" "$r" "400 validation_error"
+reset; r=$(submit "$(body 'Test Person' 'Write to me at example.ru today.')"); check "an entry that starts with a dot is still found" "$r" "400 validation_error"
+tj options '{"delete":true}'
+
+# --- what a phone or a visitor's clock sends
+reset; r=$(submit "$(body 'Siobhan O’Brien')"); check "a name with a curly apostrophe is accepted" "$r" "200 success"
+reset; r=$(submit "$(body 'Test Person' 'Hello, this is a test message.' "$(( $(now_ms) + 90000 ))")"); check "a visitor's clock 90 seconds fast is accepted" "$r" "200 success"
+reset; r=$(submit "$(body 'Test Person' 'Hello, this is a test message.' "$(( $(now_ms) + 3600000 ))")"); check "a timestamp an hour ahead is refused" "$r" "400 invalid_timestamp"
+
+# --- reCAPTCHA: off until switched on, and left alone once saved
+rc(){ curl -s -m 60 "$API/config" | jq_ 'd["recaptcha_enabled"]'; }
+check "a new install has reCAPTCHA off" "$(state | jq_ 'd["options"]["recaptcha_enabled"]')" "False"
+tj options '{"merge":{"recaptcha_enabled":true}}'
+check "a site that saved it on keeps it on" "$(state | jq_ 'd["options"]["recaptcha_enabled"]')" "True"
+check "  without a site key, forms are told it is off" "$(rc)" "False"
+tj options '{"merge":{"recaptcha_site_key":"test-site-key","recaptcha_secret_key":"test-secret-key"}}'
+check "  with its keys, forms are told it is on" "$(rc)" "True"
+reset; r=$(submit "$(body)"); check "  and a submission without a token is refused" "$r" "400 recaptcha_failed"
+tj options '{"delete":true}'
+
+# --- the admin screens, signed in as Playground's own administrator (admin / password)
+JAR="$(mktemp)"; trap 'rm -f "$JAR"' EXIT
+admin(){ curl -s -m 60 -c "$JAR" -b "$JAR" "$@"; }
+admin -o /dev/null "$U/wp-login.php"
+admin -o /dev/null --data-urlencode 'log=admin' --data-urlencode 'pwd=password' --data-urlencode 'wp-submit=Log In' "$U/wp-login.php"
+reset; submit "$(body 'Test Person' 'Please ring me <b>today</b> about the boiler.' "$(now_ms)" '"phone":"+1 336 555 0100"')" >/dev/null
+page=$(admin "$U/wp-admin/tools.php?page=maxsys-form-submissions")
+check "the submissions screen shows the message" "$(echo "$page" | grep -c 'Please ring me today about the boiler.')" "1"
+check "  and the phone number" "$(echo "$page" | grep -c '+1 336 555 0100')" "1"
+# testmail: presses "Send Test Email" and says whether the answer mentions that SMTP is off.
+testmail(){ local n; n=$(admin "$U/wp-admin/options-general.php?page=maxsys-secure-email" | grep -o 'var maxsysAjax = .*' | grep -o '"nonce":"[a-f0-9]*"' | cut -d'"' -f4)
+  admin --data-urlencode 'action=maxsys_test_smtp' --data-urlencode "nonce=$n" --data-urlencode 'test_email=t@example.org' "$U/wp-admin/admin-ajax.php" | jq_ '"SMTP is switched off" in d["data"]'; }
+check "a test mail with SMTP off says the mail server was not used" "$(testmail)" "True"
+tj options '{"merge":{"smtp_enabled":true}}'
+check "  with SMTP on it does not say so" "$(testmail)" "False"
+tj options '{"delete":true}'; reset
 
 check "both tables exist" "$(state | jq_ 'd["tables"]["submissions"] and d["tables"]["rate_limits"]')" "True"
 

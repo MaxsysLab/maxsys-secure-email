@@ -21,3 +21,13 @@
     margin-top: 10px;
     font-weight: bold;
 }
+.maxsys-submissions .maxsys-col-id {
+    width: 4em;
+}
+.maxsys-submissions .maxsys-col-message {
+    width: 30%;
+}
+.maxsys-submissions .maxsys-message {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

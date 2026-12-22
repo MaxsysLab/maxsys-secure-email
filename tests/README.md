@@ -4,7 +4,8 @@ These tests run the plugin over HTTP in a throwaway WordPress and check what it 
 the plain flow, names in other scripts, the rate limit under three site clocks, which
 address the caller is taken to have, allowed websites, the mail server's certificate
 check, the defaults of a new install, an install upgraded from 3.5.5, and a failed
-send. Each repair made in 3.6.0 has a test here that fails on 3.5.5.
+send. Each repair made in 3.6.0 has a test here that fails on 3.5.5, and the changes in
+3.6.1 have theirs.
 
 They need a WordPress where three folders are mounted:
 
@@ -14,7 +15,8 @@ They need a WordPress where three folders are mounted:
   it opens unauthenticated routes;
 - any empty folder, as `/wordpress/vout`, where captured mail is written.
 
-With the WordPress Playground command-line tool (`@wp-playground/cli`):
+With the WordPress Playground command-line tool (`@wp-playground/cli`), from a clone of
+this repository (the ZIP from GitHub's Code button leaves the tests out):
 
 ```bash
 mkdir -p /tmp/vout
