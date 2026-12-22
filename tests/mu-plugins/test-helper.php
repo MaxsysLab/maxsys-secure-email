@@ -99,7 +99,7 @@ add_action( 'rest_api_init', function () {
 					'submissions' => (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $s ) ),
 					'rate_limits' => (bool) $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $rl ) ),
 				),
-				'options'      => array_intersect_key( $inst->options, array_flip( array( 'ip_source', 'smtp_verify_certificate', 'allowed_origins', 'smtp_enabled' ) ) ),
+				'options'      => array_intersect_key( $inst->options, array_flip( array( 'ip_source', 'smtp_verify_certificate', 'allowed_origins', 'smtp_enabled', 'recaptcha_enabled', 'spam_keywords' ) ) ),
 				'smtp_options' => $pm->SMTPOptions,
 				'mailer'       => $pm->Mailer,
 				'timezone'     => wp_timezone_string(),

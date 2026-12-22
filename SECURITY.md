@@ -10,4 +10,4 @@ Please include what you found, how to reproduce it, and the plugin and WordPress
 versions. We aim to acknowledge a report within 7 days, and we will credit you when a
 fix is released if you would like that.
 
-The latest released version is the supported one.
+We support what is on the main branch.

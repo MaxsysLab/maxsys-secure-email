@@ -1,8 +1,9 @@
 <?php
 /**
  * Plugin Name:       MAXSYS Secure Email System
+ * Plugin URI:        https://github.com/MaxsysLab/maxsys-secure-email
  * Description:       The back end of a contact form: a REST endpoint that checks, stores and mails each submission, with SMTP, reCAPTCHA v3, rate limiting and a honeypot.
- * Version:           3.6.0
+ * Version:           3.6.1
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            MAXSYS Dev Team
@@ -18,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MAXSYS_SECURE_EMAIL_VERSION', '3.6.0' );
+define( 'MAXSYS_SECURE_EMAIL_VERSION', '3.6.1' );
 define( 'MAXSYS_SECURE_EMAIL_DB_VERSION', '2' );
 define( 'MAXSYS_SECURE_EMAIL_URL', plugin_dir_url( __FILE__ ) );
 define( 'MAXSYS_SECURE_EMAIL_PATH', plugin_dir_path( __FILE__ ) );
@@ -98,6 +99,11 @@ class MAXSYS_Secure_Email {
 		if ( ! array_key_exists( 'smtp_verify_certificate', $stored ) ) {
 			$stored['smtp_verify_certificate'] = false;
 		}
+		// New installs have reCAPTCHA off. Settings saved or written without saying either way
+		// keep the earlier default, on, so a site that relied on it still asks for a token.
+		if ( ! array_key_exists( 'recaptcha_enabled', $stored ) ) {
+			$stored['recaptcha_enabled'] = true;
+		}
 
 		return array_merge( $defaults, $stored );
 	}
@@ -113,7 +119,7 @@ class MAXSYS_Secure_Email {
 			'smtp_verify_certificate'    => true,
 			'smtp_from_email'            => get_option( 'admin_email' ),
 			'smtp_from_name'             => get_bloginfo( 'name' ),
-			'recaptcha_enabled'          => true,
+			'recaptcha_enabled'          => false,
 			'recaptcha_site_key'         => '',
 			'recaptcha_secret_key'       => '',
 			'recaptcha_min_score'        => 0.7,
@@ -135,7 +141,7 @@ class MAXSYS_Secure_Email {
 			'message_min_length'         => 10,
 			'message_max_length'         => 5000,
 			'subject_max_length'         => 200,
-			'spam_keywords'              => "viagra\ncasino\npoker\nloan\ndebt\nclick here\nbuy now\nact now",
+			'spam_keywords'              => "viagra\ncasino\ncasinos\npoker\nloan\nloans\ndebt\ndebts\nclick here\nbuy now\nact now",
 			'block_urls'                 => true,
 			'enable_logging'             => true,
 			'log_successful_submissions' => true,
@@ -385,7 +391,8 @@ class MAXSYS_Secure_Email {
 	public function get_public_config() {
 		return rest_ensure_response(
 			array(
-				'recaptcha_enabled'    => $this->options['recaptcha_enabled'],
+				// Off until a key is saved. With a secret saved, submissions need a token.
+				'recaptcha_enabled'    => ! empty( $this->options['recaptcha_enabled'] ) && '' !== $this->options['recaptcha_site_key'] . $this->options['recaptcha_secret_key'],
 				'recaptcha_site_key'   => $this->options['recaptcha_site_key'],
 				'honeypot_enabled'     => $this->options['honeypot_enabled'],
 				'timestamp_validation' => $this->options['timestamp_validation'],
@@ -534,7 +541,7 @@ class MAXSYS_Secure_Email {
 		} elseif ( $name_length < $this->options['name_min_length'] || $name_length > $this->options['name_max_length'] ) {
 			/* translators: 1: minimum number of characters, 2: maximum number of characters. */
 			$errors[] = sprintf( __( 'Name must be between %1$d and %2$d characters', 'maxsys-secure-email' ), $this->options['name_min_length'], $this->options['name_max_length'] );
-		} elseif ( ! preg_match( '/^[\p{L}\p{M}\s\-\'\.]+$/u', $data['name'] ) ) {
+		} elseif ( ! preg_match( '/^[\p{L}\p{M}\s\-\'\.\x{2018}\x{2019}]+$/u', $data['name'] ) ) {
 			// Letters of any script, their combining marks, spaces, hyphens, apostrophes and full stops.
 			$errors[] = __( 'Name contains invalid characters', 'maxsys-secure-email' );
 		}
@@ -569,10 +576,10 @@ class MAXSYS_Secure_Email {
 	}
 
 	private function is_spam( $data ) {
-		$spam_keywords = array_filter( array_map( 'trim', explode( "\n", strtolower( (string) $this->options['spam_keywords'] ) ) ) );
-		$content       = strtolower( $data['message'] . ' ' . $data['name'] . ' ' . ( $data['subject'] ?? '' ) );
-		foreach ( $spam_keywords as $keyword ) {
-			if ( false !== strpos( $content, $keyword ) ) {
+		$content = $this->visible_text( $data['message'] . ' ' . $data['name'] . ' ' . ( $data['subject'] ?? '' ) );
+		foreach ( explode( "\n", (string) $this->options['spam_keywords'] ) as $keyword ) {
+			$keyword = trim( $this->visible_text( $keyword ) );
+			if ( '' !== $keyword && $this->contains_keyword( $content, $keyword ) ) {
 				return true;
 			}
 		}
@@ -580,6 +587,39 @@ class MAXSYS_Secure_Email {
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * The text without characters that take no room on screen, which could otherwise hide a
+	 * listed word.
+	 */
+	private function visible_text( $text ) {
+		$visible = preg_replace( '/[\p{Cf}\x{034F}\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{3164}\x{FE00}-\x{FE0F}\x{FFA0}\x{E0100}-\x{E01EF}]+/u', '', $text );
+		return null === $visible ? $text : $visible;
+	}
+
+	/**
+	 * Whether the text has a listed word or phrase.
+	 *
+	 * A word of five letters or more counts wherever it appears. A shorter word counts where a
+	 * word starts or ends with it, so "loan" catches "loans" but not "Sloane". A phrase counts
+	 * where a word starts with it, so "act now" does not catch "contact now". Digits,
+	 * punctuation and the scripts written without spaces between words all mark where a word
+	 * starts and ends.
+	 */
+	private function contains_keyword( $content, $keyword ) {
+		// A letter of a script that puts spaces between words. Anything else is a boundary.
+		$letter = '(?:(?![\p{Han}\p{Hiragana}\p{Katakana}\p{Thai}\p{Hangul}\p{Lao}\p{Khmer}\p{Myanmar}\x{30FC}\x{FF70}])[\p{L}\p{M}])';
+		$quoted = preg_quote( $keyword, '/' );
+		// Empty when the entry itself begins with a boundary, such as ".ru".
+		$start   = preg_match( '/^' . $letter . '/u', $keyword ) ? '(?<!' . $letter . ')' : '';
+		$pattern = $quoted;
+		if ( preg_match( '/\s/u', $keyword ) ) {
+			$pattern = $start . $quoted;
+		} elseif ( mb_strlen( $keyword ) <= 4 && '' !== $start && preg_match( '/' . $letter . '$/u', $keyword ) ) {
+			$pattern = $start . $quoted . '|' . $quoted . '(?!' . $letter . ')';
+		}
+		return 1 === preg_match( '/' . $pattern . '/iu', $content );
 	}
 
 	public function handle_secure_contact( WP_REST_Request $request ) {
@@ -604,7 +644,8 @@ class MAXSYS_Secure_Email {
 		if ( ! empty( $this->options['timestamp_validation'] ) && isset( $params['timestamp'] ) ) {
 			$submission_time = intval( $params['timestamp'] ) / 1000;
 			$age             = time() - $submission_time;
-			if ( $age > $this->options['timestamp_max_age'] || $age < 0 ) {
+			// The timestamp is the visitor's clock, which may run a few minutes ahead of the server's.
+			if ( $age > $this->options['timestamp_max_age'] || $age < -5 * MINUTE_IN_SECONDS ) {
 				return new WP_Error( 'invalid_timestamp', __( 'Form submission expired', 'maxsys-secure-email' ), array( 'status' => 400 ) );
 			}
 		}
@@ -744,6 +785,9 @@ class MAXSYS_Secure_Email {
 		$subject = __( 'MAXSYS SMTP Test', 'maxsys-secure-email' );
 		$message = __( 'This is a test email to verify SMTP configuration.', 'maxsys-secure-email' );
 		if ( wp_mail( $test_email, $subject, $message ) ) {
+			if ( empty( $this->options['smtp_enabled'] ) ) {
+				wp_send_json_success( __( 'Test email sent by your site\'s own mail. SMTP is switched off, so your mail server was not used.', 'maxsys-secure-email' ) );
+			}
 			wp_send_json_success( __( 'Test email sent successfully!', 'maxsys-secure-email' ) );
 		} else {
 			wp_send_json_error( __( 'Failed to send test email. Check your SMTP settings.', 'maxsys-secure-email' ), 500 );
@@ -871,7 +915,7 @@ class MAXSYS_Secure_Email {
 							echo '<input type="email" id="test-email" placeholder="' . esc_attr__( 'Enter test email address', 'maxsys-secure-email' ) . '" class="regular-text"> ';
 							echo '<button type="button" id="test-smtp" class="button">' . esc_html__( 'Send Test Email', 'maxsys-secure-email' ) . '</button>';
 							echo '<div id="smtp-test-result"></div>';
-							$this->row_close();
+							$this->row_close( __( 'The test uses the saved settings, so save your changes first.', 'maxsys-secure-email' ) );
 							?>
 						</table>
 					</div>
@@ -965,7 +1009,7 @@ class MAXSYS_Secure_Email {
 						<h3><?php esc_html_e( 'Spam Protection', 'maxsys-secure-email' ); ?></h3>
 						<table class="form-table">
 							<?php
-							$this->textarea_row( __( 'Spam Keywords', 'maxsys-secure-email' ), 'spam_keywords', 5, __( 'One keyword per line (case insensitive)', 'maxsys-secure-email' ) );
+							$this->textarea_row( __( 'Spam Keywords', 'maxsys-secure-email' ), 'spam_keywords', 5, __( 'One word or phrase per line, in any case. A word of up to four letters must start or end a word, and a phrase must start one. Longer words match anywhere.', 'maxsys-secure-email' ) );
 							$this->checkbox_row( __( 'Block URLs', 'maxsys-secure-email' ), 'block_urls', __( 'Block messages containing URLs', 'maxsys-secure-email' ) );
 							?>
 						</table>
@@ -1021,25 +1065,29 @@ class MAXSYS_Secure_Email {
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Form Submissions', 'maxsys-secure-email' ); ?></h1>
-			<table class="wp-list-table widefat fixed striped">
+			<table class="wp-list-table widefat fixed striped maxsys-submissions">
 				<thead><tr>
-					<th><?php esc_html_e( 'ID', 'maxsys-secure-email' ); ?></th>
+					<th class="maxsys-col-id"><?php esc_html_e( 'ID', 'maxsys-secure-email' ); ?></th>
 					<th><?php esc_html_e( 'Name', 'maxsys-secure-email' ); ?></th>
 					<th><?php esc_html_e( 'Email', 'maxsys-secure-email' ); ?></th>
+					<th><?php esc_html_e( 'Phone', 'maxsys-secure-email' ); ?></th>
 					<th><?php esc_html_e( 'Subject', 'maxsys-secure-email' ); ?></th>
+					<th class="maxsys-col-message"><?php esc_html_e( 'Message', 'maxsys-secure-email' ); ?></th>
 					<th><?php esc_html_e( 'Date', 'maxsys-secure-email' ); ?></th>
 					<th><?php esc_html_e( 'Status', 'maxsys-secure-email' ); ?></th>
 				</tr></thead>
 				<tbody>
 					<?php if ( empty( $submissions ) ) : ?>
-						<tr><td colspan="6"><?php esc_html_e( 'No submissions found.', 'maxsys-secure-email' ); ?></td></tr>
+						<tr><td colspan="8"><?php esc_html_e( 'No submissions found.', 'maxsys-secure-email' ); ?></td></tr>
 					<?php else : ?>
 						<?php foreach ( $submissions as $submission ) : ?>
 							<tr>
 								<td><?php echo esc_html( $submission->id ); ?></td>
 								<td><?php echo esc_html( $submission->name ); ?></td>
 								<td><?php echo esc_html( $submission->email ); ?></td>
+								<td><?php echo esc_html( $submission->phone ); ?></td>
 								<td><?php echo esc_html( $submission->subject ? $submission->subject : __( 'No subject', 'maxsys-secure-email' ) ); ?></td>
+								<td class="maxsys-message"><?php echo esc_html( $submission->message ); ?></td>
 								<td><?php echo esc_html( $submission->created_at ); ?></td>
 								<td><?php echo esc_html( $submission->status ); ?></td>
 							</tr>
